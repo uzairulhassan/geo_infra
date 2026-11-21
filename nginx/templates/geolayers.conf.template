@@ -126,6 +126,14 @@ server {
         return 403 "You do not have access to this layer.\n";
     }
 
+    # --------------------------------------------- auth API (edge rate limit)
+    location ^~ /api/auth/ {
+        limit_req zone=geolayers_auth burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/snippets/proxy-django.conf;
+        proxy_pass $geolayers_upstream;
+    }
+
     # --------------------------------------------- app
     location / {
         include /etc/nginx/snippets/proxy-django.conf;

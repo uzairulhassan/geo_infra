@@ -31,3 +31,6 @@ map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
+
+# GeoLayers /api/auth/* rate limit (paired with Django throttles on :8081).
+limit_req_zone $binary_remote_addr zone=geolayers_auth:10m rate=10r/m;

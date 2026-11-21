@@ -41,7 +41,7 @@ Shared infrastructure for two independent Django projects:
 ```bash
 # 1. Shared infra (creates network geo_shared)
 cd geo_infra
-cp .env.example .env   # then fill real secrets (or copy .env.prod → .env on the VPS)
+# Local: use .env   |   VPS: deploy .env.prod contents as .env
 docker compose up -d
 
 # 2. Apps (secrets in each app's .env must match geo_infra/.env)
@@ -64,10 +64,9 @@ Local development (bind-mount source) uses `docker-compose.yml` in each app inst
 | `TILE_AUTH_SHARED_SECRET` | `TILE_AUTH_SHARED_SECRET` | – |
 | `GEOLAYERS_TILE_AUTH_SHARED_SECRET` | – | `TILE_AUTH_SHARED_SECRET` |
 
-Environment files:
-* **`.env.example`** — secret-free template (committed); copy to `.env`
-* **`.env`** — local development (gitignored)
-* **`.env.prod`** — production values; copy to the VPS as `.env` (gitignored)
+Environment files (gitignored; no `.env.example`):
+* **`.env`** — local development
+* **`.env.prod`** — production source of truth; deploy its contents as `.env` on the VPS
 
 ## GeoTrak tile tokens
 
