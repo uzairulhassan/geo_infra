@@ -31,6 +31,8 @@ psql -v ON_ERROR_STOP=1 --username postgres --dbname geolayers <<'SQL'
 CREATE SCHEMA IF NOT EXISTS layers_data AUTHORIZATION geolayers_user;
 GRANT USAGE ON SCHEMA layers_data TO martin_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA layers_data TO martin_reader;
+ALTER DEFAULT PRIVILEGES FOR ROLE geolayers_user IN SCHEMA layers_data
+  GRANT SELECT ON TABLES TO martin_reader;
 DO $$
 BEGIN
   IF to_regprocedure('layers_data.geolayers_tile(integer, integer, integer, json)') IS NOT NULL THEN
