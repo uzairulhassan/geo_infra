@@ -102,6 +102,37 @@ curl -si "http://localhost:8081/x/<token>/0/0/0.pbf" | head -1              # La
 curl -si "http://localhost:8081/m/<token>/layer_<hex>/0/0/0.pbf" | head -1  # Map URL tile
 ```
 
+## Production deploy (GitHub Actions)
+
+Pushing to `main` does **not** update the VPS. Deploy only when you click the button:
+
+1. Push your changes to `main`.
+2. GitHub → **Actions** → **Deploy to production** → **Run workflow**.
+3. Wait for the run to go green (SSH → `scripts/deploy.sh` → `docker compose up -d`, recreate Nginx/Martin, smoke-check `:8000` / `:8081`).
+
+Emergency fallback on the VPS (same script Actions uses):
+
+```bash
+cd /path/to/geo_infra
+./scripts/deploy.sh
+```
+
+This workflow updates **shared infra only**. GeoLayers / GeoTrak still deploy from their own repos.
+
+### Required GitHub Actions secrets
+
+Repo **Settings → Secrets and variables → Actions**:
+
+| Secret | Meaning |
+| --- | --- |
+| `DEPLOY_HOST` | VPS hostname or IP |
+| `DEPLOY_USER` | SSH user |
+| `DEPLOY_SSH_KEY` | Private key (full PEM) that can SSH as that user |
+| `DEPLOY_PATH` | Absolute path to this repo clone on the VPS |
+| `DEPLOY_SSH_PORT` | Optional; defaults to `22` if unset |
+
+The VPS clone must be able to `git pull origin main` non-interactively (deploy key or credential helper).
+
 ## Operations
 
 * **Firewall:** only **8000** and **8081**. Postgres is loopback-only on
