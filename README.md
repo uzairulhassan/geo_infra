@@ -117,7 +117,7 @@ cd /path/to/geo_infra
 ./scripts/deploy.sh
 ```
 
-This workflow updates **shared infra only**. GeoLayers / GeoTrak still deploy from their own repos.
+This workflow updates **shared infra only**. GeoLayers and GeoTrak Maps deploy from their own repos via the same manual **Deploy to production** pattern.
 
 ### Required GitHub Actions secrets
 
