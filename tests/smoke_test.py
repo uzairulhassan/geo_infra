@@ -12,12 +12,16 @@ import argparse
 import json
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from geotest import (
+    GEOLAYERS_SESSION_COOKIE,
+    GEOTRAK_SESSION_COOKIE,
     Config,
     Http,
     add_common_args,
     center_tile,
+    geolayers_access_token,
     login_geolayers,
     login_geotrak,
 )
@@ -48,7 +52,8 @@ class GeoTrakTiles(unittest.TestCase):
         self.assertIn("private", res.header("cache-control"))
         self.assertIn("max-age=300", res.header("cache-control"))
         self.assertEqual(res.header("access-control-allow-origin"), "*")
-        self.assertIsNotNone(res.timing("X-Timing-Auth"), "Nginx timing header missing")
+        self.assertIsNotNone(res.timing("X-Timing-Auth"))
+        self.assertIsNotNone(res.timing("X-Timing-Martin"))
 
     def test_token_in_bearer_and_custom_header(self):
         self.assertIn(self.http.get(self.tile, {"Authorization": f"Bearer {self.fx['token']}"}).status, OK_TILE)
@@ -58,7 +63,7 @@ class GeoTrakTiles(unittest.TestCase):
         self.assertEqual(self.http.get(f"{self.tile}?token=gtk_definitely_not_valid").status, 403)
 
     def test_session_cookie(self):
-        res = self.http.get(self.tile, {"Cookie": f"geotrak_sessionid={self.session}"})
+        res = self.http.get(self.tile, {"Cookie": f"{GEOTRAK_SESSION_COOKIE}={self.session}"})
         self.assertIn(res.status, OK_TILE)
 
     def test_no_credentials(self):
@@ -85,7 +90,8 @@ class GeoLayersTiles(unittest.TestCase):
     def setUpClass(cls):
         cls.http = Http(host_header=CFG.host_header)
         cls.fx = CFG.fixtures["geolayers"]
-        cls.session, cls.jwt = login_geolayers(cls.http, CFG)
+        cls.session = login_geolayers(cls.http, CFG)
+        cls.jwt = geolayers_access_token(cls.http, CFG)
         # Zoom 13 tile at the centre of the fixture's random points: always has features.
         z, x, y = center_tile(cls.fx["bounds"], z=13)
         cls.zxy = tile_path(z, x, y)
@@ -97,9 +103,11 @@ class GeoLayersTiles(unittest.TestCase):
         self.assertEqual(self.http.get(self.tile).status, 401)
 
     def test_owner_session_gets_real_features(self):
-        res = self.http.get(self.tile, {"Cookie": f"geolayers_sessionid={self.session}"})
+        res = self.http.get(self.tile, {"Cookie": f"{GEOLAYERS_SESSION_COOKIE}={self.session}"})
         self.assertEqual(res.status, 200)
         self.assertIn(self.table.encode(), res.body)  # MVT layer name
+        self.assertIsNotNone(res.timing("X-Timing-Auth"))
+        self.assertIsNotNone(res.timing("X-Timing-Martin"))
         self.assertIn("private", res.header("cache-control"))
 
     def test_owner_jwt(self):
@@ -129,7 +137,8 @@ class GeoLayersTiles(unittest.TestCase):
     def test_create_use_revoke_layer_url_end_to_end(self):
         auth = {"Authorization": f"Bearer {self.jwt}"}
         api = f"{CFG.geolayers}/api/layers/{self.fx['layer_id']}/share-links/"
-        created = self.http.post_json(api, {"expires_at": "2099-01-01T00:00:00Z"}, auth)
+        expires = datetime.now(timezone.utc) + timedelta(hours=1)
+        created = self.http.post_json(api, {"expires_at": expires.isoformat()}, auth)
         self.assertEqual(created.status, 201, created.body[:300])
         link = json.loads(created.body)
         url = f"{CFG.geolayers}/x/{link['token']}/{self.zxy}.pbf"

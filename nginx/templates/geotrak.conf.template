@@ -19,15 +19,8 @@ server {
 
     # ---------------------------------------------------------------- tiles
     location ~ ^/tiles/(?<tile_source>[A-Za-z0-9_]+)/(?<tile_z>[0-9]+)/(?<tile_x>[0-9]+)/(?<tile_y>[0-9]+)(?:\.pbf|\.mvt)?$ {
-        access_log /dev/stdout geo_tiles;
         include /etc/nginx/snippets/proxy-martin.conf;
-
-        # CORS preflight (clients sending Authorization / X-Tile-Token). Not authenticated.
-        if ($request_method = OPTIONS) {
-            return 204;
-        }
-
-        include /etc/nginx/snippets/geotrak-tile-auth.conf;
+        auth_request /_tile_auth;
 
         # ?v=<tiles_version> busts after edits; same version may reuse browser cache.
         add_header Cache-Control "private, max-age=300" always;

@@ -170,14 +170,27 @@ def login_geotrak(http: Http, cfg: Config) -> str:
     return session
 
 
-def login_geolayers(http: Http, cfg: Config) -> tuple[str, str]:
-    """GeoLayers login -> (session cookie value, JWT access token)."""
+def _geolayers_credentials(cfg: Config) -> dict:
     fx = cfg.fixtures["geolayers"]
-    res = http.post_json(f"{cfg.geolayers}/api/auth/login/",
-                         {"username": fx["username"], "password": fx["password"]})
+    return {"username": fx["username"], "password": fx["password"]}
+
+
+def login_geolayers(http: Http, cfg: Config) -> str:
+    """Sign in with the same session cookie used by the builder."""
+    res = http.post_json(f"{cfg.geolayers}/api/auth/login/", _geolayers_credentials(cfg))
     if res.status != 200:
-        raise RuntimeError(f"GeoLayers login failed: {res.status} {res.body[:200]!r}")
-    return cookie_from(res, GEOLAYERS_SESSION_COOKIE), json.loads(res.body)["access"]
+        raise RuntimeError(f"GeoLayers login failed: {res.status}")
+    session = cookie_from(res, GEOLAYERS_SESSION_COOKIE)
+    if not session:
+        raise RuntimeError(f"GeoLayers login set no '{GEOLAYERS_SESSION_COOKIE}' cookie")
+    return session
+
+
+def geolayers_access_token(http: Http, cfg: Config) -> str:
+    token = http.post_json(f"{cfg.geolayers}/api/auth/token/", _geolayers_credentials(cfg))
+    if token.status != 200:
+        raise RuntimeError(f"GeoLayers token request failed: {token.status}")
+    return json.loads(token.body)["access"]
 
 
 # ----------------------------------------------------------------------------- tiles

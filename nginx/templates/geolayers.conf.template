@@ -19,13 +19,6 @@ server {
 
     # --------------------------------------------- map builder tiles (signed-in users)
     location ~ ^/tiles/geolayers_tile/(?<tile_z>[0-9]+)/(?<tile_x>[0-9]+)/(?<tile_y>[0-9]+)(?:\.pbf|\.mvt)?$ {
-        access_log /dev/stdout geo_tiles;
-        include /etc/nginx/snippets/proxy-martin.conf;
-
-        if ($request_method = OPTIONS) {
-            return 204;
-        }
-
         include /etc/nginx/snippets/geolayers-tile-auth.conf;
 
         # Per-user authorization: browsers may cache, shared caches must not.
@@ -33,49 +26,18 @@ server {
 
         error_page 401 = @geolayers_tile_401;
         error_page 403 = @geolayers_tile_403;
-
-        proxy_pass http://martin/geolayers_tile/$tile_z/$tile_x/$tile_y?layer=$tile_layer;
     }
 
     # --------------------------------------------- Layer URL tiles (token in path)
     location ~ ^/x/(?<share_token>[A-Za-z0-9_-]+)/(?<tile_z>[0-9]+)/(?<tile_x>[0-9]+)/(?<tile_y>[0-9]+)\.pbf$ {
-        access_log /dev/stdout geo_tiles;
-        include /etc/nginx/snippets/proxy-martin.conf;
-
-        if ($request_method = OPTIONS) {
-            return 204;
-        }
-
-        include /etc/nginx/snippets/geolayers-tile-auth.conf;
-
-        # Short TTL so revoke/block/expiry takes effect quickly even for cached clients.
-        add_header Cache-Control "public, max-age=60" always;
-
-        error_page 401 = @geolayers_tile_403;
-        error_page 403 = @geolayers_tile_403;
-
-        proxy_pass http://martin/geolayers_tile/$tile_z/$tile_x/$tile_y?layer=$tile_layer;
+        include /etc/nginx/snippets/geolayers-share-tile.conf;
     }
 
     # --------------------------------------------- Map URL tiles (token + table in path)
     # Use layer_[0-9a-f]+ (not {32}): envsubst treats ${32} as an empty env var and
     # would corrupt the regex. Exact table shape is enforced by Django tile auth.
     location ~ ^/m/(?<share_token>[A-Za-z0-9_-]+)/(?<tile_table>layer_[0-9a-f]+)/(?<tile_z>[0-9]+)/(?<tile_x>[0-9]+)/(?<tile_y>[0-9]+)\.pbf$ {
-        access_log /dev/stdout geo_tiles;
-        include /etc/nginx/snippets/proxy-martin.conf;
-
-        if ($request_method = OPTIONS) {
-            return 204;
-        }
-
-        include /etc/nginx/snippets/geolayers-tile-auth.conf;
-
-        add_header Cache-Control "public, max-age=60" always;
-
-        error_page 401 = @geolayers_tile_403;
-        error_page 403 = @geolayers_tile_403;
-
-        proxy_pass http://martin/geolayers_tile/$tile_z/$tile_x/$tile_y?layer=$tile_layer;
+        include /etc/nginx/snippets/geolayers-share-tile.conf;
     }
 
     location /tiles/ {

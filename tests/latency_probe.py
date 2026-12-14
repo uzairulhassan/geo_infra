@@ -8,7 +8,7 @@ Sends N sequential tile requests per scenario and prints percentiles of:
   ttfb      request sent -> first response byte (server work + one network round trip)
   connect   new TCP connection (0 with --keep-alive, which is what browsers do)
   auth      Django auth subrequest, measured by Nginx      (X-Timing-Auth)
-  martin    Martin tile render + PostGIS query, by Nginx    (X-Timing-Martin)
+  martin    Time to Martin response headers, by Nginx    (X-Timing-Martin)
   network+  ttfb - auth - martin  = Nginx overhead + network round trip
 
 Run it from YOUR machine to get real browser numbers (includes your network):
@@ -24,6 +24,8 @@ import statistics
 import sys
 
 from geotest import (
+    GEOLAYERS_SESSION_COOKIE,
+    GEOTRAK_SESSION_COOKIE,
     RIYADH_BBOX,
     Config,
     Http,
@@ -45,7 +47,7 @@ def percentile(values, pct):
 def build_scenarios(cfg, http):
     gt, gl = cfg.fixtures["geotrak"], cfg.fixtures["geolayers"]
     gt_session = login_geotrak(http, cfg)
-    gl_session, _ = login_geolayers(http, cfg)
+    gl_session = login_geolayers(http, cfg)
     gl_bbox = gl["bounds"]
 
     def gt_url(z, x, y):
@@ -56,8 +58,8 @@ def build_scenarios(cfg, http):
 
     scenarios = [
         ("GeoTrak  | API token       ", lambda t: (gt_url(*t), {"Authorization": f"Bearer {gt['token']}"}), None),
-        ("GeoTrak  | session (web map)", lambda t: (gt_url(*t), {"Cookie": f"geotrak_sessionid={gt_session}"}), None),
-        ("GeoLayers| session (builder)", lambda t: (gl_url(*t), {"Cookie": f"geolayers_sessionid={gl_session}"}), gl_bbox),
+        ("GeoTrak  | session (web map)", lambda t: (gt_url(*t), {"Cookie": f"{GEOTRAK_SESSION_COOKIE}={gt_session}"}), None),
+        ("GeoLayers| session (builder)", lambda t: (gl_url(*t), {"Cookie": f"{GEOLAYERS_SESSION_COOKIE}={gl_session}"}), gl_bbox),
         ("GeoLayers| Layer URL        ",
          lambda t: (f"{cfg.geolayers}/x/{gl['share_token']}/{t[0]}/{t[1]}/{t[2]}.pbf", {}), gl_bbox),
     ]
@@ -124,7 +126,7 @@ def print_report(report, keep_alive):
             cells.append(f"{'-':>16}" if p50 is None else f"{p50:7.1f} /{p95:7.1f}")
         print(f"{name:<32}{row['ok']:>5}/{row['errors']:<3}  " + "".join(f"{c:>16}" for c in cells))
     print("\nauth   = time Django spent validating (Nginx auth_request subrequest)")
-    print("martin = time Martin + PostGIS spent rendering the tile")
+    print("martin = time until Nginx received response headers from Martin")
     print("Compare 'GeoTrak/GeoLayers' rows with 'Martin (no auth)' rows to see the full cost of authentication.\n")
 
 

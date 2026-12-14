@@ -1,37 +1,65 @@
-# Manual production deploy for geo_infra (PostGIS + Martin + Nginx).
-# Pushing to main does NOT deploy. Actions -> "Deploy to production" -> Run workflow.
 name: Deploy to production
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: geo-infra-production-deploy
+  group: production
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy geo_infra
+  verify:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - name: Run deploy.sh on VPS
-        uses: appleboy/ssh-action@v1.2.2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          port: ${{ secrets.DEPLOY_SSH_PORT || 22 }}
-          script_stop: true
-          command_timeout: 25m
-          envs: DEPLOY_PATH
-          script: |
-            set -euo pipefail
-            cd "$DEPLOY_PATH"
-            git fetch origin main
-            git checkout main
-            git pull --ff-only origin main
-            chmod +x scripts/deploy.sh
-            SKIP_GIT_PULL=1 ./scripts/deploy.sh
+          persist-credentials: false
+      - name: Verify release
+        run: bash scripts/verify.sh
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    steps:
+      - name: Deploy verified main revision
         env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_SSH_PORT || 22 }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PATH" == /* && -n "$HOST" && -n "$SSH_USER" ]]
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -f "$keys/key" "$keys/hosts"; rmdir "$keys"' EXIT
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$keys/key"
+          unset SSH_KEY
+          echo 'geo-production ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH1HNy/7gCC7m6kbmOGEYZ2jZ8qWLw6276iAGrf1p+G+' > "$keys/hosts"
+          ssh -i "$keys/key" -p "$PORT" -o BatchMode=yes -o ConnectTimeout=30 \
+            -o ServerAliveInterval=20 -o ServerAliveCountMax=6 \
+            -o HostKeyAlias=geo-production -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$keys/hosts" "$SSH_USER@$HOST" \
+            bash -s -- "$GITHUB_SHA" "$(printf %s "$DEPLOY_PATH" | base64 -w0)" <<'REMOTE'
+          set -euo pipefail
+          cd "$(printf %s "$2" | base64 -d)"
+          exec 9>/var/lock/geostack-production.lock
+          flock -w 900 9
+          git fetch origin main
+          [[ "$(git rev-parse FETCH_HEAD)" == "$1" ]] || { echo "Stale deployment. Run current main."; exit 1; }
+          # Earlier deployments changed the executable bit on the VPS.
+          git -c core.fileMode=false diff --quiet HEAD -- || { echo "Uncommitted server edits"; exit 1; }
+          previous=$(git rev-parse HEAD)
+          git -c core.fileMode=false switch main
+          git -c core.fileMode=false merge --ff-only "$1"
+          [[ "$(git rev-parse HEAD)" == "$1" ]]
+          bash scripts/deploy.sh "$previous" 9>&-
+          REMOTE
